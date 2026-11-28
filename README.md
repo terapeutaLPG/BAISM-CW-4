@@ -1,50 +1,61 @@
-# SPRAWOZDANIE (czytać uważnie wytyczne):
+@'
+# BAISM-CW-4 — Frida dynamic bypasses for MobileSecLab
 
-FORMAT -> .pdf
-NAZWA -> BAISM*<NumerCwiczenia>*<NumerIndeksu>_<Imie>_<Nazwisko>
-STRONA TYTUŁOWA:
+Dwa hooki Fridy demonstrujące dynamiczną manipulację działającą aplikacją Android
+(`com.mobilesec.lab`, cel: *MobileSecLab*) bez modyfikowania jej kodu/APK.
 
-1. Nazwa przedmiotu
-2. <Imię nazwisko indeks>
-3. Zadanie <Numer ćwiczenia>
-4. Source code <LINK DO PUBLICZNEGO PROJEKTU GITHUB>
+## Pliki
 
-# SOURCE CODE:
+| Plik | Co robi |
+|---|---|
+| `root_bypass.js` | Podmienia implementację `RootDetector.isDeviceRooted()` tak, aby zawsze zwracała `false` (ominięcie wykrywania roota). |
+| `url_bypass.js` | Podmienia implementację `Networking.prepareUrlToSendDataToSecureServer()` tak, aby zwracany URL wskazywał na `https://my.evil.tld/v1/auth?` zamiast na `https://www.securecopanyserver.pl/...`, zachowując oryginalny `secret` (odczytany refleksją z prywatnego pola).
 
-Source code projektu ma być wrzucony na publiczne repozytorium GitHub i na pierwszej stronie sprawozdania podlinkowany.
+## Cel / klasy docelowe
 
-## Nazwa projektu na GitHub: BAISM-CW-<NumerCwiczenia> (patrz na nazwe zadania, na końcu jest zawsze numer ćwiczenia)
+Z dekompilacji `MainActivity.kt`:
 
-## W tym wypadku to co należy wstawić na GitHuba to kod bypassów w języku JS
+```kotlin
+private object RootDetector {
+    fun isDeviceRooted(): Boolean { ... }   // zawsze zwraca true
+}
 
-# TREŚĆ ZADANIA
-
-1. Rozpakuj i przejrzyj pliki MobileSecLab - zapoznaj się, co robi ta aplikacja.
-   W środku jest aplikacja na Androida oraz Frida-server (domyślnie pod arm64 jeśli masz inne środowisko to wejdź na https://github.com/frida/frida/releases i znajdź frida-server-android pod architekturę emulatora z którego korzystasz)
-
-2. Zainstaluj Frida-tools. Mozesz to zrobic przez homebrew, pipx albo uruchomić wirtualne środowisko pythona i wtedy pip. Wybierz według preferencji.
-
-Przykład z venv + pip
-
+private class Networking {
+    private val secret = "..."              // base64
+    fun prepareUrlToSendDataToSecureServer(): String { ... }
+}
 ```
+
+## Uruchomienie
+
+```bash
+# 1. Zainstaluj frida-tools (venv + pip)
 python3 -m venv .venv
 source .venv/bin/activate
 pip install frida-tools
 frida --version
+
+# 2. Wgraj i uruchom frida-server na emulatorze/urządzeniu
+#    (adb push + chmod +x + nohup .../frida-server &)
+
+# 3. Zbuduj i zainstaluj aplikację MobileSecLab na emulatorze/urządzeniu
+
+# 4. Podepnij hook do działającej aplikacji:
+frida -U -n "MobileSec Lab" -l root_bypass.js
+frida -U -n "MobileSec Lab" -l url_bypass.js
 ```
 
-3. Dowiedz się jak uruchomić fridę i napisać swojego pierwszego Hooka.
+Po kliknięciu przycisku w aplikacji w konsoli Fridy pojawią się logi
+`[root_bypass]` / `[url_bypass]`, a tekst w UI aplikacji pokaże
+"Wygląda jak bezpieczne środowisko" zamiast komunikatu o wykryciu roota,
+a wysyłany URL wskaże na `my.evil.tld` zamiast oryginalnego serwera.
 
-Podpowiedzi - polecam się zapoznać:
-https://medium.com/@briskinfosec/getting-started-with-frida-de44d932ae7
-https://medium.com/@ch3tanbug/mastering-runtime-hooking-with-frida-real-world-challenges-explained-part-1-17a7f57ea87b
-https://stackoverflow.com/questions/48480980/print-stacktrace-using-frida/48521475#48521475
-https://mas.owasp.org/MASTG/tools/android/MASTG-TOOL-0001/#tracing-native-libraries-with-frida-trace
+## Uwaga do treści zadania
 
-Twoim zadanie jest "zhackować" aplikację - dynamicznie podmienić implementacje dwóch funkcji.
+Zadanie wspomina o funkcji `isRootDetected` — w dostarczonym projekcie
+metoda nazywa się `isDeviceRooted()` (ta sama rola: zwraca `true`/`false`
+mówiące, czy urządzenie jest rootowane). Hook powyżej celuje w rzeczywistą
+nazwę metody z kodu źródłowego.
 
-4. Pierwsze to obejście "detekcji" root. Napisz taki hook, który wykryje użycie isRootDetected i podmieni zwracaną wartość z TRUE na FALSE.
-
-5. Drugi hook, to podmiana URL na który jest wysyłany secret. Domyślnie jest tam ""https://www.securecopanyserver.pl/v1/auth?" podmień go tak aby przygotowany url zmienił adres na "https://my.evil.tld/v1/auth?" + secret. To symulacja jak by hacker wyciągał dane i słał na swój przygotowany serwer. Możesz wykorzystać refleksje, aby to osiągnąć.
-
-Do oddania jest sprawozdanie z wszystkich kroków, które wykonano - udokumentowane screenami, komendami przemyśleniami i najważniejsze...WNIOSKAMI. Do tego kody obu bypassów w języku Javascript.
+Oryginalna treść zadania znajduje się w README na branchu `main`.
+'@ | Out-File -Encoding utf8 README.md
